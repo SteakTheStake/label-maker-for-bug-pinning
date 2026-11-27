@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Make and print 5.5 × 1.5 cm insect pinning labels on US Letter paper.">
+  <meta name="description" content="Make and print custom-sized insect pinning labels on US Letter paper.">
   <title>Insect labels</title>
   <style>
     * { box-sizing: border-box; }
@@ -13,6 +13,8 @@
     h1 { font-size: 1.5rem; margin: 0 0 16px; }
     p { line-height: 1.5; }
     .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .sizes { margin-top: 12px; }
+    .sizes label { display: flex; align-items: center; gap: 8px; }
     button, input { font: inherit; }
     button { cursor: pointer; border: 1px solid #9ba69d; border-radius: 6px; padding: 10px 14px; background: white; color: #202b24; }
     button:hover { background: #eaf0e8; }
@@ -38,8 +40,8 @@
     .overflow-note { color: #a12518; font-size: .85rem; margin: 10px 0 0; }
     .preview-scroll { overflow-x: auto; padding: 3px; }
     .sheet { width: 8.5in; height: 11in; padding: .5in; background: white; margin: 0 auto 20px; box-shadow: 0 1px 6px #0002; }
-    .label-grid { display: grid; grid-template-columns: repeat(3, 55mm); grid-auto-rows: 15mm; gap: 3mm 4mm; align-content: start; }
-    .specimen { width: 55mm; height: 15mm; border: .15mm solid #555; padding: .6mm .8mm; color: black; font-family: Arial, sans-serif; overflow: hidden; }
+    .label-grid { display: grid; grid-template-columns: repeat(var(--columns, 3), var(--label-width, 5.5cm)); grid-auto-rows: var(--label-height, 1.5cm); gap: 3mm 4mm; align-content: start; }
+    .specimen { width: var(--label-width, 5.5cm); height: var(--label-height, 1.5cm); border: .15mm solid #555; padding: .6mm .8mm; color: black; font-family: Arial, sans-serif; overflow: hidden; }
     .label-line { font-size: 7pt; line-height: 1.05; white-space: nowrap; }
     .label-key { font-weight: bold; }
     .scientific { font-style: italic; }
@@ -73,25 +75,33 @@
       <button id="download" type="button" title="Save an editable HTML copy">Download</button>
       <button id="print" class="primary" type="button" title="Print or save as PDF">Print / PDF</button>
     </div>
-    <p class="note">5.5 × 1.5 cm · Letter paper · Print at 100% · Headers off</p>
+    <form id="size-form" class="toolbar sizes">
+      <label>Width (cm) <input class="count" id="label-width" type="number" min="0.5" max="19.05" step="0.01" value="5.5" inputmode="decimal" autocomplete="off" required></label>
+      <label>Height (cm) <input class="count" id="label-height" type="number" min="0.5" max="25.4" step="0.01" value="1.5" inputmode="decimal" autocomplete="off" required></label>
+      <button type="submit">Resize</button>
+    </form>
+    <p class="note">Letter paper · Print at 100% · Headers off</p>
     <p id="status" role="status" aria-live="polite"></p>
   </header>
   <section class="screen-only" aria-label="Label details">
     <div id="editors" class="editors"></div>
   </section>
   <section aria-label="Printable labels">
-    <p class="print-warning">Shorten the red fields before printing.</p>
+    <p class="print-warning">Shorten text or enlarge labels before printing.</p>
     <div class="preview-scroll"><div id="sheets"></div></div>
   </section>
   <noscript><p>Enable JavaScript to use the label maker.</p></noscript>
 </main>
 <script id="saved-labels" type="application/json">null</script>
-<script id="saved-settings" type="application/json">{"showTitles":false}</script>
+<script id="saved-settings" type="application/json">{"showTitles":false,"widthCm":5.5,"heightCm":1.5}</script>
 <script>
 (() => {
   'use strict';
-  const PER_PAGE = 42;
   const MAX_LABELS = 420;
+  const PAGE_WIDTH_CM = 19.05;
+  const PAGE_HEIGHT_CM = 25.4;
+  const validSize = (width, height) => Number.isFinite(width) && Number.isFinite(height) &&
+    width >= .5 && width <= PAGE_WIDTH_CM && height >= .5 && height <= PAGE_HEIGHT_CM;
   const fields = [
     ['family', 'Family'], ['species', 'Species'], ['sex', 'Sex'],
     ['common', 'Common name'], ['location', 'Location & date']
@@ -101,14 +111,25 @@
   const sheets = document.getElementById('sheets');
   const countInput = document.getElementById('count');
   const showTitlesInput = document.getElementById('show-titles');
+  const widthInput = document.getElementById('label-width');
+  const heightInput = document.getElementById('label-height');
   const status = document.getElementById('status');
   const source = '<!doctype html>\n' + document.documentElement.outerHTML;
   let labels = Array.from({length: 5}, emptyLabel);
   let showTitles = false;
+  let widthCm = 5.5;
+  let heightCm = 1.5;
   try {
-    showTitles = JSON.parse(document.getElementById('saved-settings').textContent)?.showTitles === true;
+    const saved = JSON.parse(document.getElementById('saved-settings').textContent);
+    showTitles = saved?.showTitles === true;
+    if (validSize(saved?.widthCm, saved?.heightCm)) {
+      widthCm = saved.widthCm;
+      heightCm = saved.heightCm;
+    }
   } catch { /* An invalid saved setting falls back to hiding field titles. */ }
   showTitlesInput.checked = showTitles;
+  widthInput.value = widthCm;
+  heightInput.value = heightCm;
   try {
     const saved = JSON.parse(document.getElementById('saved-labels').textContent);
     if (Array.isArray(saved) && saved.length > 0 && saved.length <= MAX_LABELS) {
@@ -181,7 +202,7 @@
       const warning = document.createElement('p');
       warning.className = 'overflow-note';
       warning.hidden = true;
-      warning.textContent = 'Shorten the red fields.';
+      warning.textContent = 'Shorten text or enlarge labels.';
       card.append(toggleLabel, warning);
       editors.append(card);
     });
@@ -191,9 +212,16 @@
 
   function drawPreview() {
     sheets.replaceChildren();
+    // US Letter minus 0.5-inch margins; retain the gaps between cut borders.
+    const columns = Math.max(1, Math.floor((PAGE_WIDTH_CM + .4 + 1e-7) / (widthCm + .4)));
+    const rows = Math.max(1, Math.floor((PAGE_HEIGHT_CM + .3 + 1e-7) / (heightCm + .3)));
+    const perPage = columns * rows;
+    sheets.style.setProperty('--label-width', widthCm + 'cm');
+    sheets.style.setProperty('--label-height', heightCm + 'cm');
+    sheets.style.setProperty('--columns', columns);
     let grid;
     labels.forEach((data, index) => {
-      if (index % PER_PAGE === 0) {
+      if (index % perPage === 0) {
         const sheet = document.createElement('div');
         sheet.className = 'sheet';
         grid = document.createElement('div');
@@ -244,7 +272,20 @@
           editors.children[index].querySelector(`[name="label-${index + 1}-${line.dataset.field}"]`).setAttribute('aria-invalid', 'true');
         }
       });
-      if (specimen.scrollHeight > specimen.clientHeight) overflow = true;
+      // Smaller heights may require smaller text as well as narrower lines.
+      const lines = [...specimen.querySelectorAll('.label-line')];
+      while (specimen.scrollHeight > specimen.clientHeight &&
+             lines.some(line => parseFloat(line.style.fontSize) > 5)) {
+        lines.forEach(line => {
+          line.style.fontSize = Math.max(5, parseFloat(line.style.fontSize) - .25) + 'pt';
+        });
+      }
+      if (specimen.scrollHeight > specimen.clientHeight) {
+        overflow = true;
+        lines.forEach(line => {
+          if (line.textContent) editors.children[index].querySelector(`[name="label-${index + 1}-${line.dataset.field}"]`).setAttribute('aria-invalid', 'true');
+        });
+      }
       specimen.classList.toggle('too-long', overflow);
       editors.children[index].querySelector('.overflow-note').hidden = !overflow;
       hasOverflow ||= overflow;
@@ -255,6 +296,20 @@
 
   function redraw() { drawEditors(); drawPreview(); }
   function isFilled(data) { return fields.some(([key]) => data[key].trim()); }
+
+  document.getElementById('size-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const width = Number(widthInput.value);
+    const height = Number(heightInput.value);
+    if (!validSize(width, height)) {
+      status.textContent = 'Width: 0.5–19.05 cm. Height: 0.5–25.4 cm.';
+      return;
+    }
+    widthCm = width;
+    heightCm = height;
+    drawPreview();
+    status.textContent = '';
+  });
 
   showTitlesInput.addEventListener('change', () => {
     showTitles = showTitlesInput.checked;
@@ -291,7 +346,7 @@
   });
   document.getElementById('print').addEventListener('click', () => {
     if (!fitText()) {
-      status.textContent = 'Shorten the fields marked in red before printing.';
+      status.textContent = 'Shorten text or enlarge labels before printing.';
       editors.querySelector('[aria-invalid="true"]')?.focus();
       return;
     }
@@ -305,7 +360,7 @@
     const copy = source.replace(/(<script id="saved-labels" type="application\/json">)[\s\S]*?(<\/script>)/,
       (_, opening, closing) => opening + safeJSON + closing)
       .replace(/(<script id="saved-settings" type="application\/json">)[\s\S]*?(<\/script>)/,
-        (_, opening, closing) => opening + JSON.stringify({showTitles}) + closing);
+        (_, opening, closing) => opening + JSON.stringify({showTitles, widthCm, heightCm}) + closing);
     const url = URL.createObjectURL(new Blob([copy], {type: 'text/html;charset=utf-8'}));
     const link = document.createElement('a');
     link.href = url;
